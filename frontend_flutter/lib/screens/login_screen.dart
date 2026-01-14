@@ -16,24 +16,57 @@ class _LoginScreenState extends State<LoginScreen> {
   Future<void> loginUser() async {
     setState(() => isLoading = true);
 
-    final url = Uri.parse("http://10.0.2.2:8000/login"); // Android emulator
-    final response = await http.post(
-      url,
-      headers: {"Content-Type": "application/json"},
-      body: jsonEncode({
-        "email": emailController.text,
-        "password": passwordController.text,
-      }),
-    );
+    final url = Uri.parse("http://10.0.2.2:8000/auth/login"); // Android emulator
 
-    setState(() => isLoading = false);
+    try {
+      final response = await http
+          .post(
+        url,
+        headers: {"Content-Type": "application/json"},
+        body: jsonEncode({
+          "email": emailController.text,
+          "password": passwordController.text,
+        }),
+      )
+          .timeout(Duration(seconds: 10));
 
-    if (response.statusCode == 200) {
+      print('LOGIN RESPONSE: ${response.statusCode} ${response.body}');
+
+      String msg;
+      try {
+        final Map parsed = jsonDecode(response.body);
+        msg = parsed['message']?.toString() ?? response.body;
+      } catch (_) {
+        msg = response.body;
+      }
+
+      await showDialog(
+        context: context,
+        builder: (_) => AlertDialog(
+          title: Text('Login'),
+          content: Text(msg),
+          actions: [
+            TextButton(onPressed: () => Navigator.of(context).pop(), child: Text('OK')),
+          ],
+        ),
+      );
+
+      if (response.statusCode == 200) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text("Login Successful")));
+      } else if (response.statusCode == 401) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text("Invalid credentials")));
+      } else {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text("Server error: ${response.statusCode}")));
+      }
+    } catch (e) {
       ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text("Login Successful")));
-    } else {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text("Invalid credentials")));
+          .showSnackBar(SnackBar(content: Text("Network error: ${e.toString()}")));
+    } finally {
+      if (!mounted) return;
+      setState(() => isLoading = false);
     }
   }
 
